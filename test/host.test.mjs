@@ -10,6 +10,7 @@
 import assert from 'node:assert/strict'
 import {
   inject,
+  apply,
   ROUTE,
   HEALTH_ROUTE,
   PLAN_COMMAND,
@@ -49,6 +50,25 @@ test('declares the services the routes cannot work without', () => {
   // the injectable `commands` registry instead.
   assert.deepEqual([...inject], ['webServer', 'agents', 'commands'])
   assert.equal([...inject].includes('planMode'), false)
+})
+
+test('routes declare required auth instead of guarding through a removed API', () => {
+  // DSH 0.2 removed `ctx.connection.requestRejection`; a handler that still
+  // called it threw on every request, which surfaced in the UI as "Tab does
+  // nothing". The routes now let the carrier admit the request.
+  const registered = []
+  const ctx = {
+    effect: (fn) => fn(),
+    webServer: { register: (route) => { registered.push(route); return () => {} } },
+    agents: { get: () => undefined },
+    commands: { find: () => undefined },
+    logger: { warn: () => {} },
+  }
+  apply(ctx)
+  assert.deepEqual(registered.map((route) => route.path), [ROUTE, HEALTH_ROUTE])
+  for (const route of registered) {
+    assert.equal(route.auth, 'required', `${route.path} must declare its auth policy`)
+  }
 })
 
 test('serves top-level routes, clear of the core /api namespace', () => {

@@ -29,8 +29,9 @@
  *   keyed by session id).
  * - `ctx.commands.find(agent, name)` returns the scoped command definition.
  * - A command handler receives `{ commandId, agent, rawInput, attachments, signal }`.
- * - `ctx.connection.requestRejection(req)` returns an HTTP status when the
- *   request must be refused, and `undefined` when it may proceed.
+ * - `ctx.webServer.register({ kind, path, handler, auth })` admits the request
+ *   before the handler runs: a route without `auth` defaults to `'required'`,
+ *   so an unauthenticated request never reaches the handler.
  */
 
 /**
@@ -151,25 +152,6 @@ export function healthFor(presence) {
 }
 
 export function apply(ctx) {
-  /**
-   * Set while the optional connection service is present. Absent in a profile
-   * without it, where the routes simply answer without the extra guard.
-   */
-  let rejectUnauthorized
-
-  ctx.effect(() => ctx.inject(['connection'], (scoped) => {
-    rejectUnauthorized = (req, res) => {
-      const status = scoped.connection.requestRejection(req)
-      if (status === undefined) return false
-      res.writeHead(status, { 'content-type': 'text/plain; charset=utf-8' })
-      res.end('unauthorized')
-      return true
-    }
-    return () => {
-      rejectUnauthorized = undefined
-    }
-  }), 'mode-cycle: optional unauthorized-request guard')
-
   ctx.effect(() => {
     /**
      * Switch one session's plan mode through the official command handler,
@@ -207,8 +189,6 @@ export function apply(ctx) {
      * @param res - the response to write.
      */
     const handleSet = async (req, res) => {
-      if (rejectUnauthorized !== undefined && rejectUnauthorized(req, res)) return
-
       const refused = methodRejection(req.method)
       if (refused !== undefined) {
         res.writeHead(refused, { ...JSON_HEADERS, allow: 'POST' })
@@ -247,8 +227,6 @@ export function apply(ctx) {
      * @param res - the response to write.
      */
     const handleHealth = (req, res) => {
-      if (rejectUnauthorized !== undefined && rejectUnauthorized(req, res)) return
-
       const refused = methodRejection(req.method, ['GET', 'HEAD'])
       if (refused !== undefined) {
         res.writeHead(refused, { ...JSON_HEADERS, allow: 'GET, HEAD' })
@@ -286,8 +264,11 @@ export function apply(ctx) {
       })
     }
 
-    const disposeSet = ctx.webServer.register({ kind: 'exact', path: ROUTE, handler: contain(ROUTE, handleSet) })
-    const disposeHealth = ctx.webServer.register({ kind: 'exact', path: HEALTH_ROUTE, handler: contain(HEALTH_ROUTE, handleHealth) })
+    // `auth: 'required'` states the carrier's default explicitly so the route
+    // contract cannot silently loosen: only an admitted browser session reaches
+    // the handlers.
+    const disposeSet = ctx.webServer.register({ kind: 'exact', path: ROUTE, handler: contain(ROUTE, handleSet), auth: 'required' })
+    const disposeHealth = ctx.webServer.register({ kind: 'exact', path: HEALTH_ROUTE, handler: contain(HEALTH_ROUTE, handleHealth), auth: 'required' })
     return () => {
       disposeSet()
       disposeHealth()

@@ -1,6 +1,6 @@
 {
   "name": "dsh-mode-cycle-by-tab",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Tab and Shift+Tab cycle composer modes (normal <-> plan) in the DSH Web composer, matching opencode's agent_cycle — switching through the official /plan handler directly, so no command row reaches the transcript.",
   "type": "module",
   "exports": {
@@ -19,7 +19,7 @@
   ],
   "dsh": {
     "engines": {
-      "dsh": ">=0.1.5-rc.1"
+      "dsh": ">=0.2.0"
     },
     "bundle": {
       "patch": "./cordis.patch.yml"

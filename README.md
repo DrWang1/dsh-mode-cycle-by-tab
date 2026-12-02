@@ -65,10 +65,10 @@ export { …, PlanModeController as default, … }
 3. **处理器的调用形状**（`execute` 内部）：`{ commandId, agent, rawInput, attachments, signal }`。
 4. **`plan` 处理器语义**：`rawInput === 'off'` 离开、空串进入；带附件的 `off` 会被拒（本插件始终传空附件，故不会被拒）。
 5. **会话 → agent**：`ctx.agents.get(sessionId)`（该注册表以 session id 为键）。
-6. **宿主路由**：`ctx.webServer.register({ kind: 'exact', path, handler })` 返回 disposer；插件注册顶层精确路由的先例见社区的 `dsh-keyboard-manager`（`/plugin-config/dsh-keyboard-manager`）。
+6. **宿主路由**：`ctx.webServer.register({ kind: 'exact', path, handler, auth })` 返回 disposer；`auth` 省略时默认 `'required'`（0.2.x `dsh-host-webserver` 里 `auth ?? "required"`），未鉴权请求由载体直接 401，处理器根本不会被执行。插件显式写 `auth: 'required'`，不依赖默认值。
 7. **状态是会话投影**：slot 组件用 `useProjection('plan')` 读 `{ active, pending }`，`pending` 含义是「请求的变更尚未生效」，官方折叠为 `pending ? !active : active`（`foldPlan()` 逐字镜像）。
 8. **菜单仲裁**：slash / 触发菜单打开期间键盘归它所有——行用 Tab 选定，`Escape`/`Shift+Tab` 离开且不选定；**没有高亮项时 Tab 原样放行**。菜单根节点带 `data-trigger-menu`。
-9. **请求守卫**：`ctx.connection.requestRejection(req)` 返回应拒绝的状态码，或 `undefined` 表示放行。
+9. **请求守卫（0.2.x 变更）**：0.1.x 时代插件自己在处理器里调 `ctx.connection.requestRejection(req)`；**该 API 在 0.2 已删除**（现在 `ctx.connection` 只有 `rpc` / `fetch` / `admit` / `authentication` 等）。0.5.1 起改为声明路由 `auth: 'required'`，由载体统一鉴权。
 
 ## 协议（本插件自有路由）
 
@@ -79,6 +79,7 @@ export { …, PlanModeController as default, … }
 | 状态 | 含义 |
 |---|---|
 | `200` | `{ active, kind, text }`；`kind`/`text` 是官方处理器返回的结果类型与原样文本 |
+| `401` | 未鉴权（载体在处理器之前拒绝；不是插件的失败，浏览器同源请求带 cookie 即可） |
 | `400` | body 不是 JSON 对象、`sessionId` 非非空字符串、`active` 非布尔 |
 | `405` | 非 POST（响应带 `allow: POST`） |
 | `409` | 会话未运行，或该 profile 未注册 `/plan` 命令 |
